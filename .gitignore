@@ -1,0 +1,12 @@
+.gradle/
+.kotlin/
+build/
+.idea/
+*.iml
+local.properties
+*.jks
+*.keystore
+# Private planning notes.
+PROJECT_BRIEF.md
+# Captured Instagram traffic: personal data, possibly missed tokens. Never commit.
+samples/
