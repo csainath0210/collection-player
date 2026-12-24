@@ -1,6 +1,7 @@
 package dev.sai.collectionplayer.ui
 
 import android.app.Application
+import android.content.Context
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
@@ -32,6 +33,33 @@ class LibraryViewModel(application: Application) : AndroidViewModel(application)
         private set
 
     private var loadJob: Job? = null
+
+    /** The user's choices for the library, kept on the device as collection ids only. */
+    private val prefs = application.getSharedPreferences("library", Context.MODE_PRIVATE)
+
+    var pinned by mutableStateOf(savedIds(PINNED))
+        private set
+    var hidden by mutableStateOf(savedIds(HIDDEN))
+        private set
+
+    fun togglePin(id: String) {
+        pinned = if (id in pinned) pinned - id else pinned + id
+        save()
+    }
+
+    fun toggleHidden(id: String) {
+        hidden = if (id in hidden) hidden - id else hidden + id
+        // A hidden collection can't also be pinned.
+        if (id in hidden) pinned = pinned - id
+        save()
+    }
+
+    // The set returned by getStringSet must not be modified, hence the copy.
+    private fun savedIds(key: String): Set<String> = prefs.getStringSet(key, null).orEmpty().toSet()
+
+    private fun save() {
+        prefs.edit().putStringSet(PINNED, pinned).putStringSet(HIDDEN, hidden).apply()
+    }
 
     init {
         viewModelScope.launch {
@@ -94,4 +122,9 @@ class LibraryViewModel(application: Application) : AndroidViewModel(application)
     }
 
     private operator fun <T> Page<T>.plus(more: Page<T>) = Page(items + more.items, more.next)
+
+    private companion object {
+        const val PINNED = "pinned"
+        const val HIDDEN = "hidden"
+    }
 }

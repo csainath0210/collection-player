@@ -14,10 +14,9 @@ import androidx.media3.common.Player
 import androidx.media3.common.Tracks
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.exoplayer.ExoPlayer
+import androidx.media3.session.MediaLibraryService
+import androidx.media3.session.MediaLibraryService.MediaLibrarySession
 import androidx.media3.session.MediaSession
-import androidx.media3.session.MediaSessionService
-import com.google.common.util.concurrent.Futures
-import com.google.common.util.concurrent.ListenableFuture
 import dev.sai.collectionplayer.App
 import dev.sai.collectionplayer.MainActivity
 import dev.sai.collectionplayer.instagram.InstagramException
@@ -38,18 +37,20 @@ fun Track.toMediaItem(): MediaItem = MediaItem.Builder()
             .setTitle(title)
             .setArtist(author)
             .setArtworkUri(thumbnailUrl?.let(Uri::parse))
+            .setIsBrowsable(false)
+            .setIsPlayable(true)
             .build(),
     )
     .build()
 
 /** Owns the player, so audio continues without the app on screen. */
 @OptIn(UnstableApi::class)
-class PlaybackService : MediaSessionService() {
+class PlaybackService : MediaLibraryService() {
     private val scope = MainScope()
     private val app get() = application as App
     private lateinit var sources: ReelMediaSourceFactory
     private lateinit var player: ExoPlayer
-    private var session: MediaSession? = null
+    private var session: MediaLibrarySession? = null
     private var topUpJob: Job? = null
 
     /** Failed attempts at the current track, and tracks given up on in a row. */
@@ -80,13 +81,12 @@ class PlaybackService : MediaSessionService() {
         val openApp = PendingIntent.getActivity(
             this, 0, Intent(this, MainActivity::class.java), PendingIntent.FLAG_IMMUTABLE,
         )
-        session = MediaSession.Builder(this, player)
+        session = MediaLibrarySession.Builder(this, player, LibraryCallback(app, scope))
             .setSessionActivity(openApp)
-            .setCallback(SessionCallback())
             .build()
     }
 
-    override fun onGetSession(controllerInfo: MediaSession.ControllerInfo): MediaSession? = session
+    override fun onGetSession(controllerInfo: MediaSession.ControllerInfo): MediaLibrarySession? = session
 
     override fun onDestroy() {
         app.queueEditor = null
@@ -95,15 +95,6 @@ class PlaybackService : MediaSessionService() {
         session = null
         player.release()
         super.onDestroy()
-    }
-
-    private class SessionCallback : MediaSession.Callback {
-        // The default rejects items without a URI, but ours only need their id.
-        override fun onAddMediaItems(
-            mediaSession: MediaSession,
-            controller: MediaSession.ControllerInfo,
-            mediaItems: MutableList<MediaItem>,
-        ): ListenableFuture<MutableList<MediaItem>> = Futures.immediateFuture(mediaItems)
     }
 
     private inner class PlayerListener : Player.Listener {

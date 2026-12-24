@@ -16,6 +16,11 @@
         android:theme="@style/Theme.App"
         tools:targetApi="31">
 
+        <!-- Lists the app as a media app in Android Auto. -->
+        <meta-data
+            android:name="com.google.android.gms.car.application"
+            android:resource="@xml/automotive_app_desc" />
+
         <!-- Keep WebView usage metrics on the device. -->
         <meta-data
             android:name="android.webkit.WebView.MetricsOptOut"
@@ -37,7 +42,8 @@
             android:exported="true"
             android:foregroundServiceType="mediaPlayback">
             <intent-filter>
-                <action android:name="androidx.media3.session.MediaSessionService" />
+                <action android:name="androidx.media3.session.MediaLibraryService" />
+                <action android:name="android.media.browse.MediaBrowserService" />
             </intent-filter>
         </service>
     </application>

@@ -3,6 +3,11 @@ package dev.sai.collectionplayer.ui
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.lazy.grid.rememberLazyGridState
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
+import kotlinx.coroutines.launch
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -61,14 +66,47 @@ fun LibraryScreen(model: LibraryViewModel, onLogout: () -> Unit, modifier: Modif
             Text("Library", style = MaterialTheme.typography.headlineMedium)
             TextButton(onClick = onLogout) { Text("Log out") }
         }
+        var showHidden by rememberSaveable { mutableStateOf(false) }
+        val loaded = model.collections.items
+        val hiddenCount = loaded.count { it.id in model.hidden }
+        // Pinned ones first; otherwise Instagram's order is kept.
+        val shown = loaded
+            .filter { showHidden || it.id !in model.hidden }
+            .sortedByDescending { it.id in model.pinned }
+        val gridState = rememberLazyGridState()
+        val scope = rememberCoroutineScope()
         LazyVerticalGrid(
+            state = gridState,
             columns = GridCells.Adaptive(150.dp),
             contentPadding = PaddingValues(16.dp),
             horizontalArrangement = Arrangement.spacedBy(16.dp),
             verticalArrangement = Arrangement.spacedBy(16.dp),
         ) {
-            items(model.collections.items, key = { it.id }) { collection ->
-                CollectionCard(collection, onClick = { model.open(collection) })
+            items(shown, key = { it.id }) { collection ->
+                val pinned = collection.id in model.pinned
+                val hidden = collection.id in model.hidden
+                CollectionCard(
+                    collection,
+                    pinned = pinned,
+                    hidden = hidden,
+                    onClick = { model.open(collection) },
+                    menu = listOfNotNull(
+                        ((if (pinned) "Unpin" else "Pin") to {
+                            model.togglePin(collection.id)
+                            // Otherwise a newly pinned card lands above what's on screen.
+                            if (!pinned) scope.launch { gridState.animateScrollToItem(0) }
+                            Unit
+                        }).takeIf { !hidden },
+                        (if (hidden) "Unhide" else "Hide") to { model.toggleHidden(collection.id) },
+                    ),
+                )
+            }
+            if (hiddenCount > 0) {
+                item(span = { GridItemSpan(maxLineSpan) }) {
+                    TextButton(onClick = { showHidden = !showHidden }) {
+                        Text(if (showHidden) "Done showing hidden" else "Show hidden ($hiddenCount)")
+                    }
+                }
             }
             item(span = { GridItemSpan(maxLineSpan) }) {
                 PageFooter(model.loading, model.error, model.collections.next, model::loadCollections)
@@ -78,17 +116,48 @@ fun LibraryScreen(model: LibraryViewModel, onLogout: () -> Unit, modifier: Modif
 }
 
 @Composable
-private fun CollectionCard(collection: Collection, onClick: () -> Unit) {
-    Column(Modifier.clip(RoundedCornerShape(12.dp)).clickable(onClick = onClick)) {
-        Artwork(collection.coverUrl, Modifier.fillMaxWidth().aspectRatio(1f).clip(RoundedCornerShape(12.dp)))
-        Text(
-            collection.name,
-            Modifier.padding(top = 8.dp),
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-            style = MaterialTheme.typography.titleSmall,
-        )
-        collection.itemCount?.let { SecondaryText("$it reels") }
+private fun CollectionCard(
+    collection: Collection,
+    pinned: Boolean,
+    hidden: Boolean,
+    onClick: () -> Unit,
+    menu: List<Pair<String, () -> Unit>>,
+) {
+    var menuOpen by remember { mutableStateOf(false) }
+    Box {
+        Column(
+            Modifier
+                .clip(RoundedCornerShape(12.dp))
+                .combinedClickable(onClick = onClick, onLongClick = { menuOpen = true })
+                .alpha(if (hidden) 0.4f else 1f),
+        ) {
+            Artwork(collection.coverUrl, Modifier.fillMaxWidth().aspectRatio(1f).clip(RoundedCornerShape(12.dp)))
+            Text(
+                collection.name,
+                Modifier.padding(top = 8.dp),
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                style = MaterialTheme.typography.titleSmall,
+            )
+            SecondaryText(
+                listOfNotNull(
+                    "Pinned".takeIf { pinned },
+                    "Hidden".takeIf { hidden },
+                    collection.itemCount?.let { "$it reels" },
+                ).joinToString(" · "),
+            )
+        }
+        DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
+            menu.forEach { (label, action) ->
+                DropdownMenuItem(
+                    text = { Text(label) },
+                    onClick = {
+                        menuOpen = false
+                        action()
+                    },
+                )
+            }
+        }
     }
 }
 
