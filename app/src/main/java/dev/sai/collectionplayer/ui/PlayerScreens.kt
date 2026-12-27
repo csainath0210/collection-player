@@ -1,6 +1,13 @@
 package dev.sai.collectionplayer.ui
 
+import android.os.Build
 import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.progressSemantics
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.setProgress
 import androidx.compose.animation.core.Animatable
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -20,6 +27,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -28,7 +36,6 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
-import androidx.compose.material3.Slider
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -46,13 +53,19 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.blur
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.media3.common.MediaItem
 import androidx.media3.common.Player
+import coil3.compose.AsyncImage
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlin.math.abs
@@ -64,10 +77,14 @@ private val MediaItem.artist get() = mediaMetadata.artist?.toString().orEmpty()
 fun MiniPlayer(model: PlayerViewModel, onExpand: () -> Unit) {
     val state = model.state
     val item = state.item ?: return
-    Surface(tonalElevation = 6.dp) {
+    Surface(
+        Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+        shape = RoundedCornerShape(22.dp),
+        color = MaterialTheme.colorScheme.surfaceVariant,
+    ) {
         Row(
             Modifier.fillMaxWidth().clickable(onClick = onExpand).padding(8.dp),
-            horizontalArrangement = Arrangement.spacedBy(12.dp),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             // Only the song slides; the buttons stay put.
@@ -76,11 +93,11 @@ fun MiniPlayer(model: PlayerViewModel, onExpand: () -> Unit) {
                 horizontalArrangement = Arrangement.spacedBy(12.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                Artwork(item.mediaMetadata.artworkUri, Modifier.size(48.dp).clip(RoundedCornerShape(6.dp)))
+                Artwork(item.mediaMetadata.artworkUri, Modifier.size(48.dp).clip(RoundedCornerShape(14.dp)))
                 TitleAndArtist(item.title, statusOr(item.artist, state), Modifier.weight(1f))
             }
-            IconButton(onClick = model::togglePlay) { PlayPauseIcon(state) }
-            IconButton(onClick = model::next) { Icon(PlayerIcons.Next, "Next") }
+            PlayButton(model, state, 44)
+            CircleButton(PlayerIcons.Next, "Next", model::next)
         }
     }
 }
@@ -129,34 +146,78 @@ fun NowPlayingScreen(model: PlayerViewModel, onClose: () -> Unit) {
     var showQueue by remember { mutableStateOf(false) }
 
     Surface(Modifier.fillMaxSize()) {
-        // Before Android 12 there's no blur; the dark layer still keeps the text readable.
-        Artwork(item.mediaMetadata.artworkUri, Modifier.fillMaxSize().blur(48.dp))
-        Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.6f)))
+        Backdrop(item)
         Column(
-            Modifier.fillMaxSize().safeDrawingPadding().padding(horizontal = 24.dp),
+            Modifier.fillMaxSize().safeDrawingPadding().padding(horizontal = 28.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                IconButton(onClick = onClose) { Icon(PlayerIcons.Down, "Close") }
-                IconButton(onClick = { showQueue = true }) { Icon(PlayerIcons.Queue, "Queue") }
+            Row(
+                Modifier.fillMaxWidth().padding(vertical = 8.dp),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                CircleButton(PlayerIcons.Down, "Close", onClose)
+                Text("Now Playing", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+                CircleButton(PlayerIcons.Queue, "Queue", { showQueue = true })
             }
             Box(
-                Modifier.weight(1f).fillMaxWidth().swipeToSkip(model, state),
+                Modifier.weight(1f).fillMaxWidth().padding(vertical = 16.dp).swipeToSkip(model, state),
                 contentAlignment = Alignment.Center,
             ) {
-                Artwork(
-                    item.mediaMetadata.artworkUri,
-                    Modifier.aspectRatio(1f).clip(RoundedCornerShape(16.dp)),
-                )
+                Cover(item)
             }
-            Spacer(Modifier.height(24.dp))
-            TitleAndArtist(item.title, statusOr(item.artist, state), Modifier.fillMaxWidth())
+            Text(
+                item.title,
+                Modifier.fillMaxWidth(),
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
+                textAlign = TextAlign.Center,
+                style = MaterialTheme.typography.headlineSmall,
+                fontWeight = FontWeight.SemiBold,
+            )
+            Spacer(Modifier.height(6.dp))
+            SecondaryText(statusOr(item.artist, state))
+            Spacer(Modifier.height(16.dp))
             SeekBar(model, state, item)
             Controls(model, state)
             Spacer(Modifier.height(32.dp))
         }
     }
     if (showQueue) QueueSheet(model, state, onDismiss = { showQueue = false })
+}
+
+/** The artwork's colours, blurred at the top and fading into the background. */
+@Composable
+private fun Backdrop(item: MediaItem) {
+    val background = MaterialTheme.colorScheme.background
+    // Before Android 12 there's no blur, so the picture has to be dimmed much more.
+    val top = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) 0.25f else 0.8f
+    Artwork(item.mediaMetadata.artworkUri, Modifier.fillMaxSize().blur(80.dp))
+    Box(
+        Modifier.fillMaxSize().background(
+            Brush.verticalGradient(
+                0f to background.copy(alpha = top),
+                0.55f to background.copy(alpha = 0.85f),
+                0.75f to background,
+            ),
+        ),
+    )
+}
+
+/** The artwork in its own shape, so text in the video isn't cropped off. */
+@Composable
+private fun Cover(item: MediaItem) {
+    var ratio by remember(item.mediaId) { mutableFloatStateOf(1f) }
+    AsyncImage(
+        model = item.mediaMetadata.artworkUri,
+        contentDescription = null,
+        modifier = Modifier.aspectRatio(ratio).clip(RoundedCornerShape(28.dp)),
+        contentScale = ContentScale.Crop,
+        onSuccess = {
+            val image = it.result.image
+            if (image.width > 0 && image.height > 0) ratio = image.width.toFloat() / image.height
+        },
+    )
 }
 
 @Composable
@@ -171,40 +232,60 @@ private fun SeekBar(model: PlayerViewModel, state: PlayerState, item: MediaItem)
         }
     }
     val duration = state.durationMs.coerceAtLeast(1).toFloat()
-    val shown = if (dragging) dragPosition else position.toFloat()
-    Slider(
-        value = shown.coerceIn(0f, duration),
-        onValueChange = {
-            dragging = true
-            dragPosition = it
-        },
-        onValueChangeFinished = {
-            model.seekTo(dragPosition.toLong())
-            position = dragPosition.toLong()
-            dragging = false
-        },
-        valueRange = 0f..duration,
-        enabled = state.durationMs > 0,
-    )
+    val shown = (if (dragging) dragPosition else position.toFloat()).coerceIn(0f, duration)
+    val accent = MaterialTheme.colorScheme.primary
+    val fraction = shown / duration
+    fun positionAt(x: Float, width: Int) = (x / width).coerceIn(0f, 1f) * duration
+    fun seek(target: Float) {
+        model.seekTo(target.toLong())
+        position = target.toLong()
+    }
+    BoxWithConstraints(
+        Modifier
+            .fillMaxWidth()
+            .height(32.dp)
+            .progressSemantics(fraction)
+            .semantics { setProgress { seek(it * duration); true } }
+            .pointerInput(item.mediaId, state.durationMs) {
+                if (state.durationMs > 0) detectTapGestures { seek(positionAt(it.x, size.width)) }
+            }
+            .pointerInput(item.mediaId, state.durationMs) {
+                if (state.durationMs > 0) detectHorizontalDragGestures(
+                    onDragStart = {
+                        dragPosition = positionAt(it.x, size.width)
+                        dragging = true
+                    },
+                    onDragEnd = {
+                        seek(dragPosition)
+                        dragging = false
+                    },
+                    onDragCancel = { dragging = false },
+                ) { change, _ -> dragPosition = positionAt(change.position.x, size.width) }
+            },
+        contentAlignment = Alignment.CenterStart,
+    ) {
+        Box(Modifier.fillMaxWidth().height(3.dp).clip(CircleShape).background(Color.White.copy(alpha = 0.18f))) {
+            Box(Modifier.fillMaxWidth(fraction).height(3.dp).background(accent))
+        }
+        Box(Modifier.offset(x = (maxWidth - 12.dp) * fraction).size(12.dp).background(accent, CircleShape))
+    }
     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
         SecondaryText(formatTime(shown.toLong()))
-        SecondaryText(formatTime(state.durationMs))
+        SecondaryText("-" + formatTime((state.durationMs - shown.toLong()).coerceAtLeast(0)))
     }
 }
 
 @Composable
 private fun Controls(model: PlayerViewModel, state: PlayerState) {
     Row(
-        Modifier.fillMaxWidth().padding(top = 8.dp),
+        Modifier.fillMaxWidth().padding(top = 16.dp),
         horizontalArrangement = Arrangement.SpaceBetween,
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Toggle(PlayerIcons.Shuffle, "Shuffle", state.shuffle, model::toggleShuffle)
-        IconButton(onClick = model::previous) { Icon(PlayerIcons.Previous, "Previous", Modifier.size(36.dp)) }
-        FilledIconButton(onClick = model::togglePlay, Modifier.size(72.dp)) {
-            PlayPauseIcon(state, Modifier.size(40.dp))
-        }
-        IconButton(onClick = model::next) { Icon(PlayerIcons.Next, "Next", Modifier.size(36.dp)) }
+        CircleButton(PlayerIcons.Previous, "Previous", model::previous, size = 56.dp)
+        PlayButton(model, state, 72)
+        CircleButton(PlayerIcons.Next, "Next", model::next, size = 56.dp)
         val one = state.repeatMode == Player.REPEAT_MODE_ONE
         Toggle(
             if (one) PlayerIcons.RepeatOne else PlayerIcons.Repeat,
@@ -216,18 +297,27 @@ private fun Controls(model: PlayerViewModel, state: PlayerState) {
 }
 
 @Composable
+private fun PlayButton(model: PlayerViewModel, state: PlayerState, size: Int) {
+    FilledIconButton(onClick = model::togglePlay, Modifier.size(size.dp), shape = CircleShape) {
+        val icon = Modifier.size((size / 2).dp)
+        when {
+            state.buffering -> CircularProgressIndicator(
+                icon,
+                color = MaterialTheme.colorScheme.onPrimary,
+                strokeWidth = 2.dp,
+            )
+            state.playing -> Icon(PlayerIcons.Pause, "Pause", icon)
+            else -> Icon(PlayerIcons.Play, "Play", icon)
+        }
+    }
+}
+
+@Composable
 private fun Toggle(icon: ImageVector, label: String, on: Boolean, onClick: () -> Unit) {
     IconButton(onClick = onClick) {
         val colors = MaterialTheme.colorScheme
         Icon(icon, label, tint = if (on) colors.primary else colors.onSurfaceVariant)
     }
-}
-
-@Composable
-private fun PlayPauseIcon(state: PlayerState, modifier: Modifier = Modifier) = when {
-    state.buffering -> CircularProgressIndicator(modifier.size(24.dp), strokeWidth = 2.dp)
-    state.playing -> Icon(PlayerIcons.Pause, "Pause", modifier)
-    else -> Icon(PlayerIcons.Play, "Play", modifier)
 }
 
 private fun statusOr(artist: String, state: PlayerState) =
@@ -238,7 +328,12 @@ private fun statusOr(artist: String, state: PlayerState) =
 private fun QueueSheet(model: PlayerViewModel, state: PlayerState, onDismiss: () -> Unit) {
     val current = state.queue.indexOfFirst { it.index == state.index }.coerceAtLeast(0)
     ModalBottomSheet(onDismissRequest = onDismiss) {
-        Text("Queue", Modifier.padding(16.dp), style = MaterialTheme.typography.titleLarge)
+        Text(
+            "Queue",
+            Modifier.padding(16.dp),
+            style = MaterialTheme.typography.titleLarge,
+            fontWeight = FontWeight.SemiBold,
+        )
         LazyColumn(state = rememberLazyListState(initialFirstVisibleItemIndex = current)) {
             itemsIndexed(state.queue) { position, entry ->
                 Row(
@@ -251,7 +346,7 @@ private fun QueueSheet(model: PlayerViewModel, state: PlayerState, onDismiss: ()
                 ) {
                     Artwork(
                         entry.item.mediaMetadata.artworkUri,
-                        Modifier.size(44.dp).clip(RoundedCornerShape(6.dp)),
+                        Modifier.size(48.dp).clip(RoundedCornerShape(12.dp)),
                     )
                     TitleAndArtist(
                         entry.item.title,

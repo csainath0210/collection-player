@@ -13,10 +13,8 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.material3.Button
-import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.darkColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -25,6 +23,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import dev.sai.collectionplayer.session.INSTAGRAM_URL
+import dev.sai.collectionplayer.ui.AppTheme
 import dev.sai.collectionplayer.ui.CollectionScreen
 import dev.sai.collectionplayer.ui.LibraryScreen
 import dev.sai.collectionplayer.ui.LibraryViewModel
@@ -42,7 +41,7 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
         setContent {
-            MaterialTheme(colorScheme = darkColorScheme()) {
+            AppTheme {
                 Surface(Modifier.fillMaxSize()) {
                     val loggedIn by app.session.loggedIn.collectAsState()
                     val checkpointUrl by app.checkpointUrl.collectAsState()

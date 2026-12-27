@@ -29,7 +29,10 @@ import java.io.IOException
 import java.util.concurrent.ConcurrentHashMap
 
 /** Where to stream one post from. Signed and short-lived: keep in memory only, never store. */
-class MediaUrls(val dashManifest: String?, val progressiveUrl: String?)
+class MediaUrls(val dashManifest: String?, val progressiveUrl: String?, val song: Song? = null)
+
+/** The licensed song a reel uses, when Instagram names one. */
+data class Song(val title: String, val artist: String?)
 
 /** Instagram wouldn't give us the media; [reason] says why. */
 class ReelException(val reason: InstagramException) : IOException(reason.message, reason)
@@ -82,9 +85,10 @@ class ReelMediaSourceFactory(
 /** Opens the real source when prepared. The player prepares each queued source only when needed. */
 @OptIn(UnstableApi::class)
 private class ReelMediaSource(
-    private val item: MediaItem,
+    @Volatile private var item: MediaItem,
     private val open: suspend () -> MediaSource,
 ) : CompositeMediaSource<Unit>() {
+    private var timeline: Timeline? = null
     private var scope: CoroutineScope? = null
     private var source: MediaSource? = null
     private var error: IOException? = null
@@ -118,7 +122,18 @@ private class ReelMediaSource(
         childSourceId: Unit,
         mediaSource: MediaSource,
         newTimeline: Timeline,
-    ) = refreshSourceInfo(ItemTimeline(newTimeline, item))
+    ) {
+        timeline = newTimeline
+        refreshSourceInfo(ItemTimeline(newTimeline, item))
+    }
+
+    // Lets the title change without reloading the audio.
+    override fun canUpdateMediaItem(mediaItem: MediaItem) = mediaItem.mediaId == item.mediaId
+
+    override fun updateMediaItem(mediaItem: MediaItem) {
+        item = mediaItem
+        timeline?.let { refreshSourceInfo(ItemTimeline(it, mediaItem)) }
+    }
 
     override fun createPeriod(
         id: MediaSource.MediaPeriodId,
@@ -135,6 +150,7 @@ private class ReelMediaSource(
         scope = null
         super.releaseSourceInternal()
         source = null
+        timeline = null
     }
 }
 

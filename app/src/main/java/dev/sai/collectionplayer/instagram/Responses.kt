@@ -69,7 +69,18 @@ internal class MediaData(
         @SerialName("has_audio") val hasAudio: Boolean? = null,
         @SerialName("video_dash_manifest") val dashManifest: String? = null,
         @SerialName("video_versions") val videoVersions: List<Link> = emptyList(),
+        @SerialName("clips_metadata") val clips: Clips? = null,
     )
+
+    /** Present on reels made with a licensed song. */
+    @Serializable
+    class Clips(@SerialName("music_info") val music: Music? = null)
+
+    @Serializable
+    class Music(@SerialName("music_asset_info") val asset: Asset? = null)
+
+    @Serializable
+    class Asset(val title: String? = null, @SerialName("display_artist") val artist: String? = null)
 }
 
 @Serializable

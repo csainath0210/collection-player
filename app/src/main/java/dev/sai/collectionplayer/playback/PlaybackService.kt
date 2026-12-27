@@ -59,7 +59,12 @@ class PlaybackService : MediaLibraryService() {
 
     override fun onCreate() {
         super.onCreate()
-        sources = ReelMediaSourceFactory(app.mediaClient, app.repository::mediaUrls)
+        sources = ReelMediaSourceFactory(app.mediaClient) { shortcode ->
+            app.repository.mediaUrls(shortcode).also { urls ->
+                // This runs on the playback thread; the scope moves the rename to the main one.
+                urls.song?.let { song -> scope.launch { rename(shortcode, song) } }
+            }
+        }
         player = ExoPlayer.Builder(this)
             .setMediaSourceFactory(sources)
             .setAudioAttributes(
@@ -114,6 +119,19 @@ class PlaybackService : MediaLibraryService() {
         }
 
         override fun onPlayerError(error: PlaybackException) = recover(error)
+    }
+
+    /** Swaps the caption-based title for the song's real name. */
+    private fun rename(shortcode: String, song: Song) {
+        for (index in 0 until player.mediaItemCount) {
+            val item = player.getMediaItemAt(index)
+            if (item.mediaId != shortcode || item.mediaMetadata.title?.toString() == song.title) continue
+            val metadata = item.mediaMetadata.buildUpon()
+                .setTitle(song.title)
+                .setArtist(song.artist ?: item.mediaMetadata.artist)
+                .build()
+            player.replaceMediaItem(index, item.buildUpon().setMediaMetadata(metadata).build())
+        }
     }
 
     private fun recover(error: PlaybackException) {

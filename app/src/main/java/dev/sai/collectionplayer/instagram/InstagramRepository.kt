@@ -1,6 +1,7 @@
 package dev.sai.collectionplayer.instagram
 
 import dev.sai.collectionplayer.playback.MediaUrls
+import dev.sai.collectionplayer.playback.Song
 import kotlinx.serialization.SerializationException
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.add
@@ -30,8 +31,8 @@ data class Track(
 ) {
     val playable get() = unplayableReason == null
 
-    /** Reels have no title, so the caption's first line stands in for one. */
-    val title get() = caption.lineSequence().firstOrNull { it.isNotBlank() }?.trim() ?: "Reel by $author"
+    /** Reels have no title, so one is taken from the caption. */
+    val title get() = titleFrom(caption) ?: author
 }
 
 /** [next] is the cursor for the following page, or null on the last one. */
@@ -147,6 +148,9 @@ internal fun parseMediaUrls(data: JsonObject): MediaUrls {
     return MediaUrls(
         dashManifest = post.dashManifest?.ifBlank { null },
         progressiveUrl = post.videoVersions.firstOrNull()?.url,
+        song = post.clips?.music?.asset?.let { asset ->
+            asset.title?.takeIf { it.isNotBlank() }?.let { Song(it, asset.artist?.ifBlank { null }) }
+        },
     )
 }
 

@@ -29,10 +29,11 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.FilledTonalButton
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -63,8 +64,8 @@ fun LibraryScreen(model: LibraryViewModel, onLogout: () -> Unit, modifier: Modif
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Text("Library", style = MaterialTheme.typography.headlineMedium)
-            TextButton(onClick = onLogout) { Text("Log out") }
+            Text("Library", style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.SemiBold)
+            OverflowMenu(listOf("Log out" to onLogout))
         }
         var showHidden by rememberSaveable { mutableStateOf(false) }
         val loaded = model.collections.items
@@ -175,13 +176,15 @@ fun CollectionScreen(
     val tracks = model.tracks
     val canPlay = tracks.items.any { it.playable }
     Column(modifier.fillMaxSize()) {
-        Row(Modifier.padding(4.dp), verticalAlignment = Alignment.CenterVertically) {
-            IconButton(onClick = model::closeCollection) { Icon(PlayerIcons.Back, "Back") }
+        Box(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp)) {
+            CircleButton(PlayerIcons.Back, "Back", model::closeCollection)
             Text(
                 collection.name,
+                Modifier.align(Alignment.Center).padding(horizontal = 56.dp),
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
-                style = MaterialTheme.typography.headlineSmall,
+                style = MaterialTheme.typography.titleLarge,
+                fontWeight = FontWeight.SemiBold,
             )
         }
         Row(
@@ -192,7 +195,7 @@ fun CollectionScreen(
                 Icon(PlayerIcons.Play, null)
                 Text("Play all")
             }
-            OutlinedButton(onClick = { onPlay(null, true) }, Modifier.weight(1f), enabled = canPlay) {
+            FilledTonalButton(onClick = { onPlay(null, true) }, Modifier.weight(1f), enabled = canPlay) {
                 Icon(PlayerIcons.Shuffle, null, Modifier.padding(end = 6.dp))
                 Text("Shuffle")
             }
@@ -225,9 +228,14 @@ private fun TrackRow(track: Track, current: Boolean, onClick: () -> Unit, menu: 
         horizontalArrangement = Arrangement.spacedBy(12.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Artwork(track.thumbnailUrl, Modifier.size(52.dp).clip(RoundedCornerShape(6.dp)))
-        TitleAndArtist(track.title, track.author, Modifier.weight(1f), highlighted = current)
-        SecondaryText(track.unplayableReason ?: track.durationMs?.let(::formatTime).orEmpty())
+        Artwork(track.thumbnailUrl, Modifier.size(60.dp).clip(RoundedCornerShape(14.dp)))
+        val detail = track.unplayableReason ?: track.durationMs?.let(::formatTime)
+        TitleAndArtist(
+            track.title,
+            listOfNotNull(track.author, detail).joinToString("  •  "),
+            Modifier.weight(1f),
+            highlighted = current,
+        )
         if (track.playable) OverflowMenu(menu)
     }
 }
@@ -277,6 +285,8 @@ fun TitleAndArtist(title: String, artist: String, modifier: Modifier = Modifier,
             title,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
+            style = MaterialTheme.typography.titleSmall,
+            fontWeight = FontWeight.SemiBold,
             color = if (highlighted) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface,
         )
         SecondaryText(artist)
